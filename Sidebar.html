@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <base target="_top">
+  <style>
+    body { font-family: Arial, sans-serif; font-size: 13px; color: #222; padding: 12px; }
+    .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+    .tabs button { flex: 1; padding: 8px; border: 1px solid #1F3A5F; background: #fff; color: #1F3A5F; border-radius: 4px; cursor: pointer; }
+    .tabs button.on { background: #1F3A5F; color: #fff; }
+    label { display: block; margin: 10px 0 4px; font-weight: bold; }
+    input, select { width: 100%; box-sizing: border-box; padding: 6px; border: 1px solid #C9D3DE; border-radius: 4px; }
+    .row { display: flex; gap: 8px; } .row > div { flex: 1; }
+    .submit { margin-top: 16px; width: 100%; padding: 10px; background: #1F3A5F; color: #fff; border: 0; border-radius: 4px; font-size: 14px; cursor: pointer; }
+    .submit:disabled { opacity: .5; }
+    #msg { margin-top: 10px; min-height: 18px; }
+    .ok { color: #0A7D32; } .ng { color: #C00000; }
+    .only-income, .only-expense { display: none; }
+    body.income .only-income, body.expense .only-expense { display: block; }
+  </style>
+</head>
+<body class="income">
+  <div class="tabs">
+    <button id="t-income" class="on" onclick="setType('income')">収入</button>
+    <button id="t-expense" onclick="setType('expense')">経費</button>
+  </div>
+
+  <label>日付</label><input type="date" id="date">
+  <label>相手先</label><input id="partner" placeholder="例：BOOTH、クラウドワークス">
+  <label>内容</label><input id="desc" placeholder="例：テンプレート販売 3件">
+  <label id="catLabel">区分</label>
+  <select id="category"></select>
+
+  <div class="row">
+    <div><label>金額（円）</label><input type="number" id="amount" min="0" inputmode="numeric"></div>
+    <div class="only-income"><label>手数料（円）</label><input type="number" id="fee" min="0" inputmode="numeric"></div>
+    <div class="only-expense"><label>按分率（%）</label><input type="number" id="ratio" min="0" max="100" placeholder="空欄=100"></div>
+  </div>
+  <div class="only-expense"><label><input type="checkbox" id="receipt" style="width:auto"> 領収書を保存した</label></div>
+  <label>メモ</label><input id="memo">
+
+  <button class="submit" id="go" onclick="submitEntry()">記録する</button>
+  <div id="msg"></div>
+
+<script>
+  let type = 'income', options = { kubun: [], kamoku: [] };
+  const $ = id => document.getElementById(id);
+  const t = new Date(); $('date').value = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+
+  google.script.run.withSuccessHandler(o => { options = o; fillCategories(); }).getOptions();
+
+  function setType(t) {
+    type = t;
+    document.body.className = t;
+    $('t-income').classList.toggle('on', t === 'income');
+    $('t-expense').classList.toggle('on', t === 'expense');
+    $('catLabel').textContent = t === 'income' ? '区分' : '科目';
+    fillCategories();
+  }
+
+  function fillCategories() {
+    const list = type === 'income' ? options.kubun : options.kamoku;
+    $('category').innerHTML = list.map(v => `<option>${v.replace(/</g, '&lt;')}</option>`).join('');
+  }
+
+  function submitEntry() {
+    const e = {
+      type, date: $('date').value, partner: $('partner').value, desc: $('desc').value,
+      category: $('category').value, amount: $('amount').value, fee: $('fee').value,
+      ratio: $('ratio').value, receipt: $('receipt').checked, memo: $('memo').value,
+    };
+    $('go').disabled = true; $('msg').textContent = '記録しています…'; $('msg').className = '';
+    google.script.run
+      .withSuccessHandler(row => {
+        $('msg').textContent = `${row}行目に記録しました。`; $('msg').className = 'ok';
+        ['partner', 'desc', 'amount', 'fee', 'ratio', 'memo'].forEach(id => $(id).value = '');
+        $('receipt').checked = false; $('go').disabled = false;
+      })
+      .withFailureHandler(err => {
+        $('msg').textContent = err.message; $('msg').className = 'ng'; $('go').disabled = false;
+      })
+      .addEntry(e);
+  }
+</script>
+</body>
+</html>
